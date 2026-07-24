@@ -1,0 +1,24 @@
+data_pack:
+    load: .
+    min_format: [94,1]
+    max_format: [107,1]
+    zipped: true
+
+resource_pack:
+    load: .
+    min_format: [75,0]
+    max_format: [88,0]
+    zipped: true
+
+require:
+  - src.plugins.generate.load
+
+pipeline:
+    - src.plugins.generate
+    - mecha
+
+output: .build
+
+"description": [
+    {"text":"Stockpile is a library for C&K addon development!"}
+]

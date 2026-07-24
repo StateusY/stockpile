@@ -1,4 +1,8 @@
 {
     "id": "sweet_potato",
-    "name": "Sweet Potato"
+    "name": "Sweet Potato",
+    "nutrition": 2,
+    "saturation": 1.1,
+    "type": "ingredient",
+    "quantity": 7
 }

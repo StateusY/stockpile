@@ -1,0 +1,31 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "stockpile:icon/item/celery.png",
+      "ascent": 15,
+      "height": 16,
+      "chars": [
+        "\ud001"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "stockpile:icon/item/onion.png",
+      "ascent": 15,
+      "height": 16,
+      "chars": [
+        "\ud002"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "stockpile:icon/item/sweet_potato.png",
+      "ascent": 15,
+      "height": 16,
+      "chars": [
+        "\ud003"
+      ]
+    }
+  ]
+}

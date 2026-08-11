@@ -1,0 +1,20 @@
+{
+  "pack": {
+    "description": [
+      [
+        {
+          "text": "Stockpile is a library for C&K addon development!"
+        }
+      ]
+    ],
+    "min_format": [
+      75,
+      0
+    ],
+    "max_format": [
+      88,
+      0
+    ]
+  },
+  "id": "stockpile"
+}

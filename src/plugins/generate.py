@@ -21,12 +21,50 @@ import copy
 
 LOGGER = logging.getLogger(__name__)
 
+GENERIC_INGREDIENTS = [
+    "cnk:any_meat",
+    "cnk:any_fish",
+    "cnk:any_fruit",
+    "cnk:any_mushroom",
+    "cnk:any_seed",
+    "cnk:any_vegetable",
+    "cnk:any_disc",
+    "cnk:beef_cutlets",
+    "cnk:chicken_cutlets",
+    "cnk:cod_fillets",
+    "cnk:milk_bottle",
+    "cnk:mutton_cutlets",
+    "cnk:pork_cutlets",
+    "cnk:rabbit_cutlets",
+    "cnk:salmon_fillets",
+    "minecraft:egg",
+    "minecraft:water",
+    "minecraft:ice",
+    "cnk:cooking_oil"
+]
+
+COOKBOOK_CATEGORIES = (
+    "staple",
+    "snacks",
+    "light",
+    "hearty",
+    "feasts",
+    "desserts"
+)
+
 class Item(BaseModel):
     id: str
     name: str
     nutrition: float
     saturation: float
     type: str # ingredient or recipe
+    tool: Literal[
+        "cnk:cooking_pot",
+        "cnk:mixing_bowl",
+        "cnk:cutting_board"
+    ] = None
+    category: Literal[*COOKBOOK_CATEGORIES] = None # pyright: ignore[reportInvalidTypeForm]
+    plateable: bool = False
     quantity: int = None
     loot_table: str = None
 
@@ -69,6 +107,22 @@ def generate_items(ctx: Context):
         current_character += 1
         generate_icon_files(ctx, item, current_character)
         generate_grant_code(ctx, item)
+
+        if item.tool == "cnk:cooking_pot":
+            generate_cooking_pot_check(ctx, item)
+            generate_cooking_pot_recipe(ctx, item)
+        elif item.tool == "cnk:mixing_bowl":
+            generate_mixing_bowl_check(ctx, item)
+            generate_mixing_bowl_recipe(ctx, item)
+        elif item.tool == "cnk:cutting_board":
+            generate_cutting_board_check(ctx, item)
+            generate_cutting_board_recipe(ctx, item)
+
+        # Cookbook stuff
+        current_character += 1
+        generate_icon_files(ctx, item, current_character)
+        generate_grant_code(ctx, item)
+        generate_page_register(ctx, item)
 
 def generate_loot_table(ctx: Context, item: Item):
     """Generate a loot table for a item"""
@@ -263,3 +317,156 @@ def add_translation(ctx: Context, item: Item):
     lang[f"item.{ctx.project_id}.{item.id}"] = item.name
     ctx.assets[f"{ctx.project_id}:en_us"] = Language(lang)
 
+def generate_cooking_pot_check(ctx: Context, item: Item):
+    """Generate the crafting check for a cooking pot recipe"""
+    # Remove duplicates
+    ingredients = list(dict.fromkeys(item.ingredients))
+
+    recipe_check = "execute "
+    for ingredient in ingredients:
+        if ingredient in GENERIC_INGREDIENTS:
+            # Generic, check how many were in original list
+            count = recipe.ingredients.count(ingredient)
+
+            generic = get_generic(ingredient)
+            recipe_check += f"if function cnk:cooking_pot/crafting/generic/{generic} if score ${generic}_count cnk.dummy matches {count}.. "
+        else:
+            # Not generic, add normal check
+            ingredient_check = get_ingredient_check(ingredient)
+            recipe_check += f"if data storage cnk:temp cooking_pot.Items[{ingredient_check}] "
+
+    # Finish check
+    recipe_check += f"if function cnk:cooking_pot/crafting/lock run return run function {ctx.project_id}:recipes/cooking_pot/{item.id}"
+    
+    # Append to function
+    crafting_function = ctx.data.functions[f"cnk:cooking_pot/crafting/{len(item.ingredients)}"].lines
+    crafting_function.append(recipe_check)
+    ctx.data[f"cnk:cooking_pot/crafting/{len(item.ingredients)}"] = Function(crafting_function)
+
+
+def generate_cooking_pot_recipe(ctx: Context, item: Item):
+    """Generate the recipe function for a cooking pot recipe"""
+    # Remove duplicates
+    ingredients = list(dict.fromkeys(item.ingredients))
+
+    recipe_function = []
+    for ingredient in ingredients:
+        if ingredient in GENERIC_INGREDIENTS:
+            generic = get_generic(ingredient)
+            recipe_function.append(f"function cnk:recipes/remove_generic/{generic}")
+        else:
+            # Not generic, add normal remove
+            ingredient_check = get_ingredient_check(ingredient)
+            recipe_function.append(f"data modify storage cnk:temp cooking_pot.slot set from storage cnk:temp cooking_pot.Items[{ingredient_check}].Slot")
+            recipe_function.append("function cnk:recipes/remove with storage cnk:temp cooking_pot")
+
+    # Add spawn of result, if there's quantity use drops
+    if item.quantity:
+        recipe_function.extend([
+            f"scoreboard players set $count cnk.dummy {item.quantity}",
+            f"loot spawn ~ ~0.25 ~ loot {ctx.project_id}:drops/{item.id}"
+        ])
+    else:
+        loot_table = f"{ctx.project_id}:food/{item.id}"
+        if item.loot_table:
+            # Override loot table
+            loot_table = item.loot_table
+        recipe_function.append(f"loot spawn ~ ~0.25 ~ loot {loot_table}")
+
+    # Finish cooking
+    recipe_function.append("function cnk:cooking_pot/effects/finish_cooking")
+
+    # Append to function
+    ctx.data[f"{ctx.project_id}:recipes/cooking_pot/{item.id}"] = Function(recipe_function)
+
+
+def generate_mixing_bowl_check(ctx: Context, item: Item):
+    """Generate the crafting check for a mixing bowl recipe"""
+    # Start check
+    recipe_check = f"execute if score $mixing_bowl_item_count cnk.dummy matches {len(item.ingredients)} "
+
+    # Remove duplicates
+    ingredients = list(dict.fromkeys(item.ingredients))
+
+    # Append checks for each ingredient
+    for ingredient in ingredients:
+        if ingredient in GENERIC_INGREDIENTS:
+            # Generic, check how many were in original list
+            count = item.ingredients.count(ingredient)
+
+            generic = get_generic(ingredient)
+            recipe_check += f"if function cnk:mixing_bowl/mix/generic/{generic} if score ${generic}_count cnk.dummy matches {count}.. "
+        else:
+            # Not generic, add normal check
+            ingredient_check = get_ingredient_check(ingredient)
+            recipe_check += f"if data storage cnk:temp mixing_bowl.Items[{ingredient_check}] "
+
+    # Finish check
+    recipe_check += f"if function cnk:mixing_bowl/mix/lock run return run data modify entity @s item.components.'minecraft:custom_data'.cnk.mix_callback set value '{ctx.project_id}:recipes/mixing_bowl/{recipe.id}'"
+    
+    # Append to function
+    crafting_function = ctx.data.functions["cnk:mixing_bowl/mix/recipes"].lines
+    crafting_function.append(recipe_check)
+    ctx.data["cnk:mixing_bowl/mix/recipes"] = Function(crafting_function)
+
+
+def generate_mixing_bowl_recipe(ctx: Context, item: Item):
+    """Generate the recipe function for a mixing bowl recipe"""
+    recipe_function = []
+
+    # Add spawn of result, if there's quantity use drops
+    if item.quantity:
+        recipe_function.extend([
+            f"scoreboard players set $count cnk.dummy {item.quantity}",
+            f"loot spawn ~ ~-0.3 ~ loot cnk:drops/{item.id}"
+        ])
+    else:
+        loot_table = f"cnk:food/{item.id}"
+        if item.loot_table:
+            # Override loot table
+            loot_table = recipe.loot_table
+        recipe_function.append(f"loot spawn ~ ~-0.3 ~ loot {loot_table}")
+
+    # Add byproduct handling
+    for ingredient in item.ingredients:
+        generic = get_generic(ingredient)
+        if generic in ["milk", "water", "cooking_oil"]:
+            recipe_function.append(f"function cnk:recipes/mixing_bowl/remove_generic/{generic}")
+
+    # Clean up mixing
+    recipe_function.append("function cnk:mixing_bowl/mix/clean_up")
+
+    # Append to function
+    ctx.data[f"cnk:recipes/mixing_bowl/{item.id}"] = Function(recipe_function)
+
+
+def generate_cutting_board_check(ctx: Context, item: Item):
+    """Generate the crafting check for a cutting board recipe"""
+    # Get ingredient
+    ingredient_check = get_ingredient_check(item.ingredients[0])
+
+    # Append check to function
+    crafting_function = ctx.data.functions["cnk:cutting_board/cut/recipes"].lines
+    crafting_function.append(f"execute if data storage cnk:temp cutting_board.item{ingredient_check} run return run function cnk:recipes/cutting_board/{item.id}")
+    ctx.data["cnk:cutting_board/cut/recipes"] = Function(crafting_function)
+
+
+def generate_cutting_board_recipe(ctx: Context, item: Item):
+    """Generate the recipe function for a cutting board recipe"""
+    recipe_function = []
+
+    # Add spawn of result, if there's quantity use drops
+    if item.quantity:
+        recipe_function.extend([
+            f"scoreboard players set $count cnk.dummy {item.quantity}",
+            f"loot spawn ~ ~-0.3 ~ loot cnk:drops/{item.id}"
+        ])
+    else:
+        loot_table = f"cnk:food/{item.id}"
+        if item.loot_table:
+            # Override loot table
+            loot_table = item.loot_table
+        recipe_function.append(f"loot spawn ~ ~-0.3 ~ loot {loot_table}")
+
+    recipe_function.append("function cnk:cutting_board/cut/finish")
+    ctx.data[f"cnk:recipes/cutting_board/{recipe.id}"] = Function(recipe_function)
